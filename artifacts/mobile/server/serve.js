@@ -1,10 +1,9 @@
 /**
  * Standalone production server for Expo static builds.
  *
- * Serves the output of build.js (static-build/) with two special routes:
- * - GET / or /manifest with expo-platform header → platform manifest JSON
- * - GET / without expo-platform → landing page HTML
- * Everything else falls through to static file serving from ./static-build/.
+ * Serves the web export from static-build/ and keeps Expo manifest support
+ * available for native clients. Unknown extensionless paths fall back to the
+ * web index so Expo Router can handle client-side routes.
  *
  * Zero external dependencies — uses only Node.js built-ins (http, fs, path).
  */
@@ -14,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 
 const STATIC_ROOT = path.resolve(__dirname, '..', 'static-build');
-const TEMPLATE_PATH = path.resolve(__dirname, 'templates', 'landing-page.html');
+const INDEX_PATH = path.resolve(__dirname, '..', 'static-build', 'index.html');
 const basePath = (process.env.BASE_PATH || '/').replace(/\/+$/, '');
 
 const MIME_TYPES = {
@@ -34,34 +33,6 @@ const MIME_TYPES = {
   '.otf': 'font/otf',
   '.map': 'application/json',
 };
-
-function getAppName() {
-  try {
-    const appJsonPath = path.resolve(__dirname, '..', 'app.json');
-    const appJson = JSON.parse(fs.readFileSync(appJsonPath, 'utf-8'));
-    return typeof appJson.expo?.name === 'string'
-      ? appJson.expo.name
-      : 'App Landing Page';
-  } catch {
-    return 'App Landing Page';
-  }
-}
-
-function escapeHtml(value) {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
-
-function toScriptString(value) {
-  return JSON.stringify(value)
-    .replaceAll('<', '\\u003c')
-    .replaceAll('>', '\\u003e')
-    .replaceAll('&', '\\u0026');
-}
 
 function serveManifest(platform, res) {
   const manifestPath = path.join(STATIC_ROOT, platform, 'manifest.json');
@@ -83,21 +54,15 @@ function serveManifest(platform, res) {
   res.end(manifest);
 }
 
-function serveLandingPage(req, res, landingPageTemplate, appName) {
-  const forwardedProto = req.headers['x-forwarded-proto'];
-  const protocol = forwardedProto || 'https';
-  const host = req.headers['x-forwarded-host'] || req.headers['host'];
-  const baseUrl = `${protocol}://${host}`;
-  const expsUrl = `exps://${host}${basePath}`;
-
-  const html = landingPageTemplate
-    .replace(/BASE_URL_PLACEHOLDER/g, baseUrl)
-    .replace(/EXPS_URL_ATTRIBUTE_PLACEHOLDER/g, escapeHtml(expsUrl))
-    .replace(/EXPS_URL_JSON_PLACEHOLDER/g, toScriptString(expsUrl))
-    .replace(/APP_NAME_PLACEHOLDER/g, escapeHtml(appName));
+function serveIndex(res) {
+  if (!fs.existsSync(INDEX_PATH)) {
+    res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8' });
+    res.end('Web build not found');
+    return;
+  }
 
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  res.end(html);
+  res.end(fs.readFileSync(INDEX_PATH));
 }
 
 function serveStaticFile(urlPath, res) {
@@ -111,6 +76,10 @@ function serveStaticFile(urlPath, res) {
   }
 
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+    if (!path.extname(safePath) && fs.existsSync(INDEX_PATH)) {
+      serveIndex(res);
+      return;
+    }
     res.writeHead(404);
     res.end('Not Found');
     return;
@@ -122,9 +91,6 @@ function serveStaticFile(urlPath, res) {
   res.writeHead(200, { 'content-type': contentType });
   res.end(content);
 }
-
-const landingPageTemplate = fs.readFileSync(TEMPLATE_PATH, 'utf-8');
-const appName = getAppName();
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host}`);
@@ -141,7 +107,7 @@ const server = http.createServer((req, res) => {
     }
 
     if (pathname === '/') {
-      return serveLandingPage(req, res, landingPageTemplate, appName);
+      return serveIndex(res);
     }
   }
 
