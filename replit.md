@@ -1,6 +1,6 @@
-# [Project name]
+# عيادات الأميرة — بوابة المريض
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+تطبيق Expo عربي باتجاه RTL يربط المريض مباشرة بواجهة عيادات الأميرة الحالية لحجز المواعيد ومتابعتها.
 
 ## Run & Operate
 
@@ -10,6 +10,8 @@ _Replace the heading above with the project's name, and this line with one sente
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - Required env: `DATABASE_URL` — Postgres connection string
+- `pnpm --filter @workspace/mobile run dev` — run the Expo mobile app
+- The patient app calls the existing PHP API at `https://alamiraphysiotherapy.freedev.app/api.php`; the API server artifact is not used for patient data.
 
 ## Stack
 
@@ -22,23 +24,31 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/mobile/app/` — the four URL routes (`/`, `/login`, `/register`, `/admin-login`) and the authenticated portal state screens.
+- `artifacts/mobile/context/AuthContext.tsx` — secure patient session persistence using Expo Secure Store.
+- `artifacts/mobile/lib/api.ts` — the existing PHP API request wrapper and response normalization.
+- `artifacts/mobile/constants/colors.ts` — clinic brand tokens.
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- The app keeps patient-only views inside the authenticated `/` route; dashboard, booking, appointments, details, history, profile, and reviews are in-app states rather than additional URL routes.
+- Patient authentication uses the existing `login` and `register` actions, and sessions are stored with Expo Secure Store.
+- Services, appointments, medical history, and reviews are loaded from the supplied PHP API only. No local mock records or new backend routes are used.
+- Review submission is only enabled for API appointments with the `completed` status and an appointment id not already present in the real reviews response.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+The portal provides Arabic RTL patient onboarding, login, real clinic services, appointment booking and status tracking, appointment details, medical history, completed-appointment ratings, profile access, and an explicit admin handoff.
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- Keep the patient portal Arabic and RTL.
+- Do not modify or replace the existing PHP API or admin system.
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- The clinic phone and WhatsApp number were not provided by the existing API contract, so the contact actions remain visibly unavailable rather than using invented contact data.
+- The API is public/external and may be unreachable from the development container; the app exposes connection and empty states instead of silently substituting data.
 
 ## Pointers
 

@@ -1,0 +1,1 @@
+- [Existing PHP patient API](php-patient-api.md) — keep patient networking on the supplied action-based PHP endpoint; do not replace it with workspace routes.
